@@ -1,0 +1,11 @@
+anger
+disgust
+fear
+happiness
+neutral
+sadness
+surprise
+contempt
+anxiety
+helplessness
+disappointment

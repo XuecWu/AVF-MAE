@@ -289,6 +289,7 @@ class CSBlock_new_no_Mask(nn.Module):
             self.gamma_0, self.gamma_1, self.gamma_2 = None, None, None
 
 
+        self.norm3          = norm_layer(dim)
         self.norm3_1        = norm_layer(dim)
 
 

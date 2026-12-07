@@ -344,7 +344,7 @@ class LGBlock(nn.Module):
 
             if not self.no_second:
 
-
+                messenger_tokens = rearrange(x[:,0].clone(), '(b n) c -> b n c', b=b)
                 messenger_tokens = messenger_tokens + self.drop_path(self.second_attn(self.second_attn_norm0(messenger_tokens)))
 
                 x[:,0]           = rearrange(messenger_tokens, 'b n c -> (b n) c')
@@ -362,7 +362,7 @@ class LGBlock(nn.Module):
 
                 else:
 
-
+                    local_tokens = rearrange(x[:,1:].clone(), '(b n) s c -> b (n s) c', b=b)
                     local_tokens = local_tokens + self.drop_path(
                         self.third_attn(
                             self.third_attn_norm0(local_tokens),

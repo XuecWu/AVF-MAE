@@ -187,6 +187,8 @@ def get_args():
     parser.add_argument('--decoder_mask_type_audio', default='random', choices=['random'], type=str, help='decoder masked strategy')
     parser.add_argument('--decoder_mask_ratio_audio', default=0.5, type=float, help='mask ratio of decoder')
 
+    parser.add_argument('--finetune', default='', help='finetune from the original pre-training checkpoint')
+
     return parser.parse_args()
 
 
@@ -295,6 +297,22 @@ def main(args):
         drop_last=True,
         worker_init_fn=utils.seed_worker
     )
+
+    if args.finetune:
+        checkpoint = torch.load(args.finetune, map_location='cpu')
+        print("Load ckpt from %s" % args.finetune)
+
+        checkpoint_model = None
+        for model_key in ['model', 'module']:
+            if model_key in checkpoint:
+                checkpoint_model = checkpoint[model_key]
+                print("Load state_dict by model_key = %s" % model_key)
+                break
+
+        if checkpoint_model is None:
+            checkpoint_model = checkpoint
+
+        utils.load_state_dict(model, checkpoint_model)
 
     model.to(device)
     model_without_ddp = model

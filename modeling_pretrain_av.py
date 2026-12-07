@@ -619,7 +619,7 @@ class PretrainAudioVisionTransformer(nn.Module):
                  encoder_fusion_num_heads=12,
 
                  inter_contrastive_temperature=0.07,
-
+                 return_intermediate_features=(3, 6, 9),
 
                  attn_type='joint',
                  lg_region_size=(2, 5, 10),

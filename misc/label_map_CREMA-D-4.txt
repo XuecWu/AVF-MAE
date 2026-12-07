@@ -1,0 +1,4 @@
+anger
+happy
+neutral
+sadness

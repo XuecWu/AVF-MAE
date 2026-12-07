@@ -155,7 +155,8 @@ def get_args():
     parser.add_argument('--sampling_rate', type=int, default= 4)
 
     parser.add_argument('--data_set', default='Kinetics-400', choices=['Kinetics-400', 'SSV2', 'UCF101', 'HMDB51','image_folder',
-                        'DFEW', 'MAFW', 'RAVDESS', 'CREMA-D', 'AVCAFFE', "MER2023", "MSP-IMPROV", "IEMOCAP", "MER24-LABELED"],
+                        'DFEW', 'MAFW', 'RAVDESS', 'CREMA-D', 'AVCAFFE', "MER2023", "MSP-IMPROV", "IEMOCAP", "MER24-LABELED",
+                        "HYBRID-FT-DATASETS-13-829-NEW", "HYBRID-FT-DATASETS-13-913-UPDATED"],
                         type=str, help='dataset')
 
     parser.add_argument('--output_dir', default='',
@@ -456,9 +457,73 @@ def main(args, ds_init):
 
         state_dict = model.state_dict()
         for k in ['head.weight', 'head.bias']:
+            print(f'currently processing key: {k}')
+
             if k in checkpoint_model and checkpoint_model[k].shape != state_dict[k].shape:
-                print(f"Removing key {k} from pretrained checkpoint")
-                del checkpoint_model[k]
+                if checkpoint_model[k].shape[0] == 13 and args.data_set:
+                    print(f'Converting hybrid head to {args.data_set} head!!')
+                    label_map_path = None
+
+                    if args.data_set == 'MAFW':
+                        if args.nb_classes == 11:
+                            label_map_path = 'misc/label_13toMAFW.json'
+                        elif args.nb_classes == 43:
+                            index_map = [0, 13, 22, 28, 33, 34, 41, 11, 8, 31, 12]
+                            original_13_to_11_indices = [0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 12]
+
+                    elif args.data_set == 'DFEW':
+                        label_map_path = 'misc/label_13toDFEW.json'
+
+                    elif args.data_set == 'IEMOCAP':
+                        label_map_path = 'misc/label_13toIEMOCAP.json'
+
+                    elif args.data_set == 'CREMA-D':
+                        if args.nb_classes == 6:
+                            label_map_path = 'misc/label_13toCREMA-D.json'
+                        elif args.nb_classes == 4:
+                            label_map_path = 'misc/label_13toCREMA-D-4.json'
+
+                    elif args.data_set in ('MER24-LABELED', 'MER2023'):
+                        label_map_path = 'misc/label_13toMER23-24.json'
+
+                    elif args.data_set == 'RAVDESS':
+                        label_map_path = 'misc/label_13toRAVDESS.json'
+
+                    if label_map_path:
+                        print(f'The label map of {label_map_path} for {args.data_set}_{args.nb_classes} is loaded!!')
+                        with open(label_map_path, encoding='utf-8') as f:
+                            label_map = json.load(f)
+                        checkpoint_model[k] = checkpoint_model[k][label_map]
+
+                    elif args.data_set == 'MAFW' and args.nb_classes == 43:
+                        print(f'Initializing new head for {args.data_set} with {args.nb_classes} classes.')
+
+                        if k == 'head.weight':
+                            pretrained_weights_11 = checkpoint_model[k][original_13_to_11_indices]
+                            new_weights = np.random.normal(0, 0.01, (args.nb_classes, state_dict[k].shape[1]))
+                            for idx, mapped_idx in enumerate(index_map):
+                                new_weights[mapped_idx] = pretrained_weights_11[idx]
+                            checkpoint_model[k] = torch.tensor(new_weights, dtype=state_dict[k].dtype, device=state_dict[k].device)
+
+                        elif k == 'head.bias':
+                            pretrained_bias_11 = checkpoint_model[k][original_13_to_11_indices]
+                            new_bias = np.zeros(args.nb_classes)
+                            for idx, mapped_idx in enumerate(index_map):
+                                new_bias[mapped_idx] = pretrained_bias_11[idx]
+                            checkpoint_model[k] = torch.tensor(new_bias, dtype=state_dict[k].dtype, device=state_dict[k].device)
+
+                        print(f'The conversion is finished and new weights are initialized for {args.data_set}-{args.nb_classes}!!')
+
+                    else:
+                        print(f"No hybrid head mapping for {args.data_set}_{args.nb_classes}; removing key {k}")
+                        del checkpoint_model[k]
+                        continue
+
+                    print('The overall conversion is finished!!')
+
+                else:
+                    print(f"Removing key {k} from pretrained checkpoint")
+                    del checkpoint_model[k]
 
 
         if 'encoder.pos_embed' in checkpoint_model:

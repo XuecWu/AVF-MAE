@@ -11,13 +11,13 @@ __pycache__/
 *.pem
 
 # Data / generated split files
-data/
-datasets/
+/data/
+/datasets/
 raw_data/
 processed_data/
 features/
-saved/data/
 *.csv
+!saved/data/**/*.csv
 
 # Weights / checkpoints
 pretrained/

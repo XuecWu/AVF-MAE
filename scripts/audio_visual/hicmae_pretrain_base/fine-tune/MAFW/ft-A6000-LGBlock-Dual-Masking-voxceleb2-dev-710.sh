@@ -55,7 +55,7 @@ do
         --lg_region_size 2 5 10 \
         --lg_region_size_audio 4 4 \
         --lg_classify_token_type region \
-        --num_workers 16 \
+        --num_workers 16
   done
 done
 echo "Done!"

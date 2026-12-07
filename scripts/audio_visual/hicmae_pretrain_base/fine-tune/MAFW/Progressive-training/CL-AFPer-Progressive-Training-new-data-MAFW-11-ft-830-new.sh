@@ -1,0 +1,77 @@
+server=205
+pretrain_dataset='830-progressive-training-new-data-target-datasets-test'
+# dataset
+finetune_dataset='MAFW'
+num_labels=11
+# model
+model_dir="hicmae_pretrain_base"
+ckpts=(99) # 列表与splits需等长度, 后续改为5
+# input
+input_size=160
+input_size_audio=256
+sr=4
+# parameters
+lr=1e-3
+epochs=100
+# 以下三个均保持不变
+warmup_lr=1e-6
+min_lr=1e-6
+warmup_epochs=5
+
+splits=(1) # 列表与ckpts需等长度, 后续改为5
+
+for i in "${!splits[@]}";
+do
+  split=${splits[$i]}
+  ckpt=${ckpts[$i]}
+
+  # output directory
+  OUTPUT_DIR="./saved/model/finetuning-${pretrain_dataset}/${finetune_dataset}/audio_visual/${model_dir}/checkpoint-${ckpt}/eval_split0${split}_lr_${lr}_epoch_${epochs}_server${server}"
+  if [ ! -d "$OUTPUT_DIR" ]; then
+    mkdir -p $OUTPUT_DIR
+  fi
+
+  # path to split files [确定标签文件的地址]
+  DATA_PATH="./saved/data/${finetune_dataset}/audio_visual/single/split0${split}"
+  # path to pre-trained model [更新为s1的最佳权重, 把s2给去除掉了]
+  MODEL_PATH="./saved/model/progressive-pretrain-s1-new-data-829/audio_visual/hicmae_pretrain_base/logs_split01_server205/checkpoint-99.pth"
+
+  OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=0,1,2,3,4,5 python -m torch.distributed.launch --nproc_per_node=6 \
+      --master_port 13298 \
+      run_class_finetuning_av.py \
+      --model avit_dim512_patch16_160_a256 \
+      --data_set ${finetune_dataset^^} \
+      --nb_classes ${num_labels} \
+      --data_path ${DATA_PATH} \
+      --finetune ${MODEL_PATH} \
+      --log_dir ${OUTPUT_DIR} \
+      --output_dir ${OUTPUT_DIR} \
+      --batch_size 20 \
+      --num_sample 1 \
+      --input_size ${input_size} \
+      --input_size_audio ${input_size_audio} \
+      --short_side_size ${input_size} \
+      --depth 10 \
+      --depth_audio 10 \
+      --fusion_depth 2 \
+      --save_ckpt_freq 1000 \
+      --num_frames 16 \
+      --sampling_rate ${sr} \
+      --opt adamw \
+      --lr ${lr} \
+      --warmup_lr ${warmup_lr} \
+      --min_lr ${min_lr} \
+      --warmup_epochs ${warmup_epochs} \
+      --opt_betas 0.9 0.999 \
+      --weight_decay 0.05 \
+      --epochs ${epochs} \
+      --dist_eval \
+      --test_num_segment 2 \
+      --test_num_crop 2 \
+      --attn_type local_global \
+      --lg_region_size 2 5 10 \
+      --lg_region_size_audio 4 4 \
+      --lg_classify_token_type region \
+      --num_workers 24
+done
+echo "The targeted fine-tuning on MAFW dataset is Done!"

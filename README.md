@@ -76,16 +76,17 @@ Install a PyTorch build that matches your CUDA environment. Some data preprocess
 
 ## Data Preparation
 
-Datasets and generated split files are not included in this repository. The training scripts expect preprocessed audio-visual list files under local paths such as:
+Raw videos, frames, and audio files are not included in this repository. Generated audio-visual split files are included under `saved/data/` for CREMA-D, DFEW, HYBRID-FT-DATASETS-13-913-UPDATED, IEMOCAP, MAFW, MER2023, MER24-LABELED, RAVDESS, and Werewolf-XL.
 
 ```text
 saved/data/<dataset>/audio_visual/.../*.csv
+saved/data/Werewolf-XL/audio-visual/.../*.csv
 datasets/<dataset>/...
 ```
 
-Each row in a generated split file should point to visual frames, audio files, and labels according to the dataset loader used by `datasets_av.py` and `kinetics_av.py`.
+CSV sample paths use the anonymized repository-relative prefix `./datasets/`; they do not contain user-specific absolute paths. Place the raw dataset directories under `datasets/`, preserving the relative paths recorded in each CSV. Each row points to visual frames, audio files, and labels according to the dataset loader used by `datasets_av.py` and `kinetics_av.py`.
 
-The `preprocess/` directory provides scripts for generating these audio-visual list files for supported datasets. Review dataset paths before running them on a new machine.
+The `preprocess/` directory provides scripts for generating additional audio-visual list files. Review dataset paths before running them on a new machine.
 
 ## Pretraining
 
@@ -94,7 +95,12 @@ Example single-node pretraining command:
 ```bash
 python -m torch.distributed.launch --nproc_per_node=1 run_mae_pretraining_av.py \
   --model pretrain_hicmae_dim512_patch16_160_a256 \
-  --data_path saved/data/mix-data/audio_visual/pretrain.csv \
+  --encoder_depth 10 \
+  --decoder_depth 4 \
+  --encoder_depth_audio 10 \
+  --decoder_depth_audio 4 \
+  --encoder_fusion_depth 2 \
+  --data_path /path/to/pretrain-split.csv \
   --output_dir saved/model/avfmaepp_pretrain \
   --log_dir saved/model/avfmaepp_pretrain \
   --batch_size 32 \
@@ -105,6 +111,28 @@ python -m torch.distributed.launch --nproc_per_node=1 run_mae_pretraining_av.py 
   --mask_ratio_audio 0.8
 ```
 
+### Progressive Pretraining
+
+Pass `--finetune` to initialize a new pretraining run from an earlier checkpoint. The loader accepts either a raw state dict or a checkpoint containing `model` or `module`.
+
+```bash
+python -m torch.distributed.launch --nproc_per_node=1 run_mae_pretraining_av.py \
+  --model pretrain_hicmae_dim512_patch16_160_a256 \
+  --encoder_depth 10 \
+  --decoder_depth 4 \
+  --encoder_depth_audio 10 \
+  --decoder_depth_audio 4 \
+  --encoder_fusion_depth 2 \
+  --data_path /path/to/progressive-split.csv \
+  --finetune /path/to/original_pretrain_checkpoint.pth \
+  --output_dir saved/model/avfmaepp_progressive \
+  --log_dir saved/model/avfmaepp_progressive \
+  --batch_size 32 \
+  --epochs 100
+```
+
+Progressive pretraining examples are under `scripts/audio_visual/hicmae_pretrain_base/progressive-pretrain-s1/`. Their dataset and checkpoint paths should be adapted to the local experiment.
+
 ## Fine-tuning and Evaluation
 
 Example fine-tuning command on an affective video dataset:
@@ -112,6 +140,9 @@ Example fine-tuning command on an affective video dataset:
 ```bash
 python -m torch.distributed.launch --nproc_per_node=1 run_class_finetuning_av.py \
   --model avit_dim768_patch16_160_a256 \
+  --depth 15 \
+  --depth_audio 15 \
+  --fusion_depth 2 \
   --data_set MAFW \
   --nb_classes 11 \
   --data_path saved/data/MAFW/audio_visual/single/split01 \
@@ -123,6 +154,30 @@ python -m torch.distributed.launch --nproc_per_node=1 run_class_finetuning_av.py
   --input_size 160 \
   --input_size_audio 256
 ```
+
+### Hybrid 13-Class Fine-tuning
+
+The progressive workflow also supports 13-class hybrid fine-tuning followed by dataset-specific fine-tuning:
+
+```bash
+python -m torch.distributed.launch --nproc_per_node=1 run_class_finetuning_av.py \
+  --model avit_dim768_patch16_160_a256 \
+  --depth 15 \
+  --depth_audio 15 \
+  --fusion_depth 2 \
+  --data_set HYBRID-FT-DATASETS-13-913-UPDATED \
+  --nb_classes 13 \
+  --data_path saved/data/HYBRID-FT-DATASETS-13-913-UPDATED/audio_visual/single/split01 \
+  --finetune /path/to/pretrained_checkpoint.pth \
+  --output_dir saved/model/avfmaepp_hybrid \
+  --log_dir saved/model/avfmaepp_hybrid \
+  --batch_size 8 \
+  --epochs 100
+```
+
+When a 13-class hybrid checkpoint is used for downstream fine-tuning, the classification head is converted with the mappings in `misc/label_13to*.json`. MAFW-43 has a dedicated 11-to-43-class conversion. Hybrid and downstream examples are available under `scripts/audio_visual/*/fine-tune/progressive-hybrid-13-ft/`.
+
+The published hybrid splits use `HYBRID-FT-DATASETS-13-913-UPDATED`. The loader also accepts the legacy `HYBRID-FT-DATASETS-13-829-NEW` name for local experiments, but its splits are not included.
 
 The `scripts/` directory contains additional experiment templates for different model scales, pretraining data mixtures, and downstream datasets. Before running a script, check the following variables:
 
@@ -141,7 +196,7 @@ Weights and checkpoints are intentionally not committed to this repository.
 
 ## Notes
 
-- Dataset files, generated CSV files, checkpoints, logs, and evaluation outputs are ignored by git.
+- Curated split CSVs under `saved/data/` are tracked; raw datasets, checkpoints, logs, and new evaluation outputs are ignored by git.
 - The codebase is designed for CUDA-based distributed training.
 - The example commands are templates; adapt paths and hyperparameters to your local environment.
 

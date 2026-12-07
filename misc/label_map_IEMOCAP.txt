@@ -1,0 +1,4 @@
+Anger
+Happy
+Neutral
+Sad
